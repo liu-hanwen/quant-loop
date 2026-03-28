@@ -1,0 +1,31 @@
+{
+  "project": "BTC-MA-Crossover",
+  "branchName": "research/btc-ma-crossover",
+  "hypothesis": "双均线交叉（快线 5-20 日，慢线 20-60 日）可以捕捉 BTC 中期趋势，产生正期望收益",
+  "targets": [
+    {"metric": "sharpe_ratio", "direction": "maximize", "threshold": null},
+    {"metric": "max_drawdown", "direction": "minimize", "threshold": 0.3},
+    {"metric": "win_rate", "direction": "maximize", "threshold": null},
+    {"metric": "profit_factor", "direction": "maximize", "threshold": null},
+    {"metric": "annual_return", "direction": "maximize", "threshold": null}
+  ],
+  "dataSource": {
+    "type": "local_csv",
+    "path": "data/btc_daily.csv",
+    "symbol": "BTC/USDT",
+    "timeframe": "1d",
+    "notes": "如本地无数据，可通过 akshare 或 ccxt 获取"
+  },
+  "currentPhase": "signal_exploration",
+  "phases": [
+    "signal_exploration",
+    "backtest_validation",
+    "parameter_optimization",
+    "robustness_check",
+    "live_readiness"
+  ],
+  "explorationBranches": [],
+  "bestMetrics": {},
+  "bestStrategyPath": null,
+  "iteration": 0
+}

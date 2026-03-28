@@ -1,0 +1,8 @@
+reports/
+data/
+*.pyc
+__pycache__/
+target/
+.last-branch
+research.json
+progress.txt

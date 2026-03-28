@@ -1,0 +1,19 @@
+# Quant Research Progress Log
+Started: [DATE]
+Hypothesis: [FROM research.json]
+---
+
+## Research Patterns
+<!-- Reusable quantitative findings. Add here when you discover something general. -->
+<!-- Example: "BTC daily MA crossover signals lag ~2 bars vs 4h signals" -->
+
+## Anti-Patterns
+<!-- Failed directions. Read this FIRST every iteration to avoid repeating mistakes. -->
+<!-- Format: - [direction]: [why it failed] (iteration N) -->
+
+## Metrics History
+| Iteration | Phase | Sharpe | MaxDD | WinRate | PF | Notes |
+|-----------|-------|--------|-------|---------|-----|-------|
+
+---
+<!-- Iteration logs below. APPEND only, never edit above sections except to add patterns/anti-patterns. -->
