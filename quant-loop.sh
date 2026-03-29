@@ -76,7 +76,7 @@ fi
 PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd)"
 
 # Prompt file lives with the script; state files live in the project
-PROMPT_FILE="$SCRIPT_DIR/CLAUDE.md"
+PROMPT_FILE="$SCRIPT_DIR/prompt.md"
 RESEARCH_FILE="$PROJECT_DIR/research.json"
 PROGRESS_FILE="$PROJECT_DIR/progress.txt"
 ARCHIVE_DIR="$PROJECT_DIR/archive"
