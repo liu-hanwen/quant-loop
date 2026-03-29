@@ -10,6 +10,7 @@ DURATION=""
 MAX_ITERATIONS=9999
 COOLDOWN=5
 PROJECT_DIR=""
+ITER_TIMEOUT=1800  # 30min max per iteration (safety against hung agent)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -24,7 +25,13 @@ Options:
   --duration DURATION     Run for this long (e.g. "4h", "30m", "2h30m")
   --max-iterations N      Safety cap on iterations (default: 9999)
   --cooldown N            Seconds between iterations (default: 5)
+  --iter-timeout N        Max seconds per iteration, kills hung agent (default: 1800)
   -h, --help              Show this help
+
+Hints:
+  To inject ideas between runs, create a file called "hints.md" in the project
+  directory. The agent will read it at the start of the next iteration and then
+  the file will be renamed to hints.md.consumed so it's only read once.
 
 Examples:
   ./quant-loop.sh --tool kiro --duration 4h
@@ -50,6 +57,8 @@ while [[ $# -gt 0 ]]; do
     --max-iterations=*) MAX_ITERATIONS="${1#*=}"; shift ;;
     --cooldown)   COOLDOWN="$2"; shift 2 ;;
     --cooldown=*) COOLDOWN="${1#*=}"; shift ;;
+    --iter-timeout)   ITER_TIMEOUT="$2"; shift 2 ;;
+    --iter-timeout=*) ITER_TIMEOUT="${1#*=}"; shift ;;
     -h|--help) usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
@@ -72,6 +81,7 @@ RESEARCH_FILE="$PROJECT_DIR/research.json"
 PROGRESS_FILE="$PROJECT_DIR/progress.txt"
 ARCHIVE_DIR="$PROJECT_DIR/archive"
 LAST_BRANCH_FILE="$PROJECT_DIR/.last-branch"
+HINTS_FILE="$PROJECT_DIR/hints.md"
 
 if [ ! -f "$RESEARCH_FILE" ]; then
   echo "Error: $RESEARCH_FILE not found."
@@ -172,14 +182,42 @@ echo "  Tool: $TOOL"
 echo "  Project: $PROJECT_DIR"
 echo "  Deadline: $DEADLINE_HUMAN"
 echo "  Max iterations: $MAX_ITERATIONS"
+echo "  Iter timeout: ${ITER_TIMEOUT}s"
+echo "============================================="
+echo "  💡 Drop ideas into $HINTS_FILE while the loop runs"
 echo "============================================="
 
 ITERATION=0
+LAST_GOOD_COMMIT=""
+
+record_good_commit() {
+  LAST_GOOD_COMMIT=$(cd "$PROJECT_DIR" && git rev-parse HEAD 2>/dev/null || echo "")
+  if [ -n "$LAST_GOOD_COMMIT" ]; then
+    (cd "$PROJECT_DIR" && git tag -f "last-good-iter" HEAD 2>/dev/null) || true
+  fi
+}
+
+rollback_if_dirty() {
+  if [ -z "$LAST_GOOD_COMMIT" ]; then return; fi
+  cd "$PROJECT_DIR"
+  if ! git diff --quiet HEAD 2>/dev/null || ! git diff --cached --quiet HEAD 2>/dev/null; then
+    echo "⚠️  Iteration left uncommitted changes. Rolling back to last good state..."
+    git checkout -- . 2>/dev/null || true
+    git clean -fd 2>/dev/null || true
+    echo "   Rolled back to commit: $(git log --oneline -1)"
+  fi
+}
+
+record_good_commit
+
 while true; do
   NOW_EPOCH=$(date +%s)
+
+  # Deadline check: only BEFORE starting a new iteration
+  # A running iteration always finishes (capped by iter-timeout)
   if [[ $NOW_EPOCH -ge $DEADLINE_EPOCH ]]; then
     echo ""
-    echo "⏰ Deadline reached."
+    echo "⏰ Deadline reached. No new iterations will start."
     break
   fi
 
@@ -196,22 +234,49 @@ while true; do
   echo "  Iteration $ITERATION ($TOOL) — ${REMAINING}min remaining"
   echo "==============================================================="
 
-  PROMPT_CONTENT=$(cat "$PROMPT_FILE")
+  # --- Hints injection ---
+  HINT_BLOCK=""
+  if [ -f "$HINTS_FILE" ]; then
+    echo "  📌 Found hints.md — injecting into this iteration"
+    HINT_BLOCK="
 
-  # All tools run with cwd = PROJECT_DIR so the agent sees research.json, progress.txt, data/, etc.
-  if [[ "$TOOL" == "amp" ]]; then
-    OUTPUT=$(cd "$PROJECT_DIR" && echo "$PROMPT_CONTENT" | amp --dangerously-allow-all 2>&1 | tee /dev/stderr) || true
-  elif [[ "$TOOL" == "claude" ]]; then
-    OUTPUT=$(cd "$PROJECT_DIR" && claude --dangerously-skip-permissions --print < "$PROMPT_FILE" 2>&1 | tee /dev/stderr) || true
-  elif [[ "$TOOL" == "kiro" ]]; then
-    OUTPUT=$(cd "$PROJECT_DIR" && kiro-cli chat --trust-all-tools --no-interactive "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || true
-  elif [[ "$TOOL" == "copilot" ]]; then
-    OUTPUT=$(cd "$PROJECT_DIR" && copilot --autopilot --yolo -p "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || true
-  elif [[ "$TOOL" == "opencode" ]]; then
-    OUTPUT=$(cd "$PROJECT_DIR" && opencode run "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || true
+## User Hints (injected for this iteration only)
+
+The user has provided the following ideas/directions. Consider these when deciding
+what to do this iteration. These are suggestions, not commands — use your judgment.
+
+$(cat "$HINTS_FILE")"
+    mv "$HINTS_FILE" "${HINTS_FILE}.consumed.$(date +%Y%m%d-%H%M%S)"
   fi
 
-  echo "Iteration $ITERATION complete."
+  PROMPT_CONTENT="$(cat "$PROMPT_FILE")${HINT_BLOCK}"
+
+  # --- Run agent with timeout ---
+  ITER_EXIT=0
+  if [[ "$TOOL" == "amp" ]]; then
+    OUTPUT=$(cd "$PROJECT_DIR" && timeout "$ITER_TIMEOUT" bash -c 'echo "$1" | amp --dangerously-allow-all 2>&1' _ "$PROMPT_CONTENT" | tee /dev/stderr) || ITER_EXIT=$?
+  elif [[ "$TOOL" == "claude" ]]; then
+    OUTPUT=$(cd "$PROJECT_DIR" && timeout "$ITER_TIMEOUT" claude --dangerously-skip-permissions --print <<< "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || ITER_EXIT=$?
+  elif [[ "$TOOL" == "kiro" ]]; then
+    OUTPUT=$(cd "$PROJECT_DIR" && timeout "$ITER_TIMEOUT" kiro-cli chat --trust-all-tools --no-interactive "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || ITER_EXIT=$?
+  elif [[ "$TOOL" == "copilot" ]]; then
+    OUTPUT=$(cd "$PROJECT_DIR" && timeout "$ITER_TIMEOUT" copilot --autopilot --yolo -p "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || ITER_EXIT=$?
+  elif [[ "$TOOL" == "opencode" ]]; then
+    OUTPUT=$(cd "$PROJECT_DIR" && timeout "$ITER_TIMEOUT" opencode run "$PROMPT_CONTENT" 2>&1 | tee /dev/stderr) || ITER_EXIT=$?
+  fi
+
+  if [[ $ITER_EXIT -eq 124 ]]; then
+    echo ""
+    echo "⚠️  Iteration $ITERATION timed out after ${ITER_TIMEOUT}s. Rolling back..."
+    rollback_if_dirty
+  elif [[ $ITER_EXIT -ne 0 ]]; then
+    echo ""
+    echo "⚠️  Iteration $ITERATION exited with code $ITER_EXIT. Checking state..."
+    rollback_if_dirty
+  else
+    echo "Iteration $ITERATION complete."
+    record_good_commit
+  fi
 
   NOW_EPOCH=$(date +%s)
   if [[ $NOW_EPOCH -lt $DEADLINE_EPOCH ]]; then
@@ -219,6 +284,9 @@ while true; do
     sleep "$COOLDOWN"
   fi
 done
+
+# Final safety: clean up any dirty state
+rollback_if_dirty
 
 echo ""
 echo "============================================="
@@ -231,3 +299,6 @@ if [ -f "$SCRIPT_DIR/generate_report.py" ]; then
 fi
 
 echo "Done. Check $PROJECT_DIR/progress.txt and $PROJECT_DIR/reports/ for results."
+if [ -n "$LAST_GOOD_COMMIT" ]; then
+  echo "Last verified good commit: $LAST_GOOD_COMMIT"
+fi

@@ -15,6 +15,7 @@ Each iteration you advance the research by ONE meaningful step. You decide what 
    - `## Metrics History` — trend of key metrics across iterations
    - Recent iteration logs — what was done last
 3. Check you're on the correct git branch from `research.json` `branchName`. If not, create/checkout it.
+4. Check if there is a `## User Hints` section at the end of this prompt. If present, factor these ideas into your decision for this iteration.
 
 ### Step 2: Decide What To Do
 
