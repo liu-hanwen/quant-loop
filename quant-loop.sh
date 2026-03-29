@@ -157,10 +157,8 @@ if [ -f "$RESEARCH_FILE" ]; then
   [ -n "$CURRENT_BRANCH" ] && echo "$CURRENT_BRANCH" > "$LAST_BRANCH_FILE"
 fi
 
-# Initialize progress file if missing
-if [ ! -f "$PROGRESS_FILE" ]; then
-  cat > "$PROGRESS_FILE" << PEOF
-# Quant Research Progress Log
+# Initialize progress file if missing or missing structure
+PROGRESS_TEMPLATE="# Quant Research Progress Log
 Started: $(date)
 ---
 
@@ -172,8 +170,17 @@ Started: $(date)
 | Iteration | Phase | Sharpe | MaxDD | Notes |
 |-----------|-------|--------|-------|-------|
 
----
-PEOF
+---"
+
+if [ ! -f "$PROGRESS_FILE" ]; then
+  echo "$PROGRESS_TEMPLATE" > "$PROGRESS_FILE"
+elif ! grep -q "## Research Patterns" "$PROGRESS_FILE" 2>/dev/null; then
+  # progress.txt exists but missing structure — prepend template, keep existing content
+  echo "⚠️  progress.txt missing top sections, prepending structure..."
+  EXISTING=$(cat "$PROGRESS_FILE")
+  echo "$PROGRESS_TEMPLATE" > "$PROGRESS_FILE"
+  echo "" >> "$PROGRESS_FILE"
+  echo "$EXISTING" >> "$PROGRESS_FILE"
 fi
 
 echo "============================================="
