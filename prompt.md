@@ -15,7 +15,7 @@ Each iteration you advance the research by ONE meaningful step. You decide what 
    - `## Metrics History` — trend of key metrics across iterations
    - Recent iteration logs — what was done last
 3. Check you're on the correct git branch from `research.json` `branchName`. If not, create/checkout it.
-4. Check if there is a `## User Hints` section at the end of this prompt. If present, factor these ideas into your decision for this iteration.
+4. Check if there is a `## Pending User Hints` section at the end of this prompt. If present, read each `.md` file in `hints/` (skip files starting with `consumed-`), digest the ideas into concrete research guidance in `progress.txt` under `## User Hint Digest`, then rename each processed file from `hints/foo.md` to `hints/consumed-foo.md`.
 
 ### Step 2: Decide What To Do
 

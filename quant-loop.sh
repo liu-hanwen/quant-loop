@@ -29,9 +29,9 @@ Options:
   -h, --help              Show this help
 
 Hints:
-  To inject ideas between runs, create a file called "hints.md" in the project
-  directory. The agent will read it at the start of the next iteration and then
-  the file will be renamed to hints.md.consumed so it's only read once.
+  Create a hints/ folder in the project directory. Drop .md files there with
+  your ideas (e.g. hints/try-atr-breakout.md). The agent reads and digests
+  them into research guidance, then renames to consumed-*.md.
 
 Examples:
   ./quant-loop.sh --tool kiro --duration 4h
@@ -81,7 +81,7 @@ RESEARCH_FILE="$PROJECT_DIR/research.json"
 PROGRESS_FILE="$PROJECT_DIR/progress.txt"
 ARCHIVE_DIR="$PROJECT_DIR/archive"
 LAST_BRANCH_FILE="$PROJECT_DIR/.last-branch"
-HINTS_FILE="$PROJECT_DIR/hints.md"
+HINTS_DIR="$PROJECT_DIR/hints"
 
 if [ ! -f "$RESEARCH_FILE" ]; then
   echo "Error: $RESEARCH_FILE not found."
@@ -184,7 +184,7 @@ echo "  Deadline: $DEADLINE_HUMAN"
 echo "  Max iterations: $MAX_ITERATIONS"
 echo "  Iter timeout: ${ITER_TIMEOUT}s"
 echo "============================================="
-echo "  💡 Drop ideas into $HINTS_FILE while the loop runs"
+echo "  💡 Drop ideas into $PROJECT_DIR/hints/ while the loop runs"
 echo "============================================="
 
 ITERATION=0
@@ -234,22 +234,27 @@ while true; do
   echo "  Iteration $ITERATION ($TOOL) — ${REMAINING}min remaining"
   echo "==============================================================="
 
-  # --- Hints injection ---
-  HINT_BLOCK=""
-  if [ -f "$HINTS_FILE" ]; then
-    echo "  📌 Found hints.md — injecting into this iteration"
-    HINT_BLOCK="
+  # --- Hints detection ---
+  HINT_NOTICE=""
+  if [ -d "$HINTS_DIR" ]; then
+    PENDING=$(find "$HINTS_DIR" -maxdepth 1 -name '*.md' ! -name 'consumed-*' 2>/dev/null | head -20)
+    if [ -n "$PENDING" ]; then
+      COUNT=$(echo "$PENDING" | wc -l)
+      echo "  📌 Found $COUNT pending hint(s) in hints/"
+      HINT_NOTICE="
 
-## User Hints (injected for this iteration only)
+## Pending User Hints
 
-The user has provided the following ideas/directions. Consider these when deciding
-what to do this iteration. These are suggestions, not commands — use your judgment.
-
-$(cat "$HINTS_FILE")"
-    mv "$HINTS_FILE" "${HINTS_FILE}.consumed.$(date +%Y%m%d-%H%M%S)"
+There are new hint files in the hints/ directory. Before deciding what to do:
+1. Read each pending .md file in hints/ (skip files starting with 'consumed-')
+2. Digest the ideas into concrete research directions
+3. Record your interpretation in progress.txt under a new section: ## User Hint Digest
+4. Rename each processed file: hints/foo.md → hints/consumed-foo.md
+5. Factor the digested guidance into your decision for this iteration"
+    fi
   fi
 
-  PROMPT_CONTENT="$(cat "$PROMPT_FILE")${HINT_BLOCK}"
+  PROMPT_CONTENT="$(cat "$PROMPT_FILE")${HINT_NOTICE}"
 
   # --- Run agent with timeout ---
   ITER_EXIT=0
