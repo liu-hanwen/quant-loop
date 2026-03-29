@@ -111,6 +111,24 @@ Update the persistent sections at the top if needed:
 - `## Anti-Patterns`: Add failed directions with reasons (e.g., "RSI divergence on daily: no edge after transaction costs (iter 5)")
 - `## Metrics History`: Add a row to the table
 
+### Step 6.5: Compact Progress (every 10 iterations)
+
+If the current iteration number is a multiple of 10 (10, 20, 30...), compact `progress.txt`:
+
+1. Read all iteration logs below the `---` separator (after the persistent sections)
+2. Extract any valuable insights not yet captured in the top sections:
+   - Promote recurring findings to `## Research Patterns`
+   - Promote confirmed dead ends to `## Anti-Patterns`
+   - Ensure `## Metrics History` table is complete
+3. Replace all iteration logs older than the last 5 with a single summary block:
+   ```
+   ## Compacted: Iterations 1-N
+   [2-3 sentence summary of what was explored and key outcomes]
+   ```
+4. Keep the last 5 iteration logs intact (the agent needs recent context)
+
+This prevents progress.txt from growing unboundedly while preserving all important knowledge in the persistent sections at the top.
+
 ### Step 7: Update research.json
 
 After every iteration (pass or fail), update `research.json`:
