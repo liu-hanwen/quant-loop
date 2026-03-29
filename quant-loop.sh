@@ -9,6 +9,7 @@ DEADLINE=""
 DURATION=""
 MAX_ITERATIONS=9999
 COOLDOWN=5
+COMPACT_EVERY=10
 PROJECT_DIR=""
 ITER_TIMEOUT=1800  # 30min max per iteration (safety against hung agent)
 
@@ -26,6 +27,7 @@ Options:
   --max-iterations N      Safety cap on iterations (default: 9999)
   --cooldown N            Seconds between iterations (default: 5)
   --iter-timeout N        Max seconds per iteration, kills hung agent (default: 1800)
+  --compact-every N       Run memory compaction every N iterations (default: 10, 0=disable)
   -h, --help              Show this help
 
 Hints:
@@ -59,6 +61,8 @@ while [[ $# -gt 0 ]]; do
     --cooldown=*) COOLDOWN="${1#*=}"; shift ;;
     --iter-timeout)   ITER_TIMEOUT="$2"; shift 2 ;;
     --iter-timeout=*) ITER_TIMEOUT="${1#*=}"; shift ;;
+    --compact-every)   COMPACT_EVERY="$2"; shift 2 ;;
+    --compact-every=*) COMPACT_EVERY="${1#*=}"; shift ;;
     -h|--help) usage ;;
     *) echo "Unknown option: $1"; usage ;;
   esac
@@ -77,6 +81,7 @@ PROJECT_DIR="$(cd "$PROJECT_DIR" && pwd)"
 
 # Prompt file lives with the script; state files live in the project
 PROMPT_FILE="$SCRIPT_DIR/prompt.md"
+COMPACT_PROMPT="$SCRIPT_DIR/compact.md"
 RESEARCH_FILE="$PROJECT_DIR/research.json"
 PROGRESS_FILE="$PROJECT_DIR/progress.txt"
 ARCHIVE_DIR="$PROJECT_DIR/archive"
@@ -190,6 +195,7 @@ echo "  Project: $PROJECT_DIR"
 echo "  Deadline: $DEADLINE_HUMAN"
 echo "  Max iterations: $MAX_ITERATIONS"
 echo "  Iter timeout: ${ITER_TIMEOUT}s"
+echo "  Compact every: ${COMPACT_EVERY} iterations"
 echo "============================================="
 echo "  💡 Drop ideas into $PROJECT_DIR/hints/ while the loop runs"
 echo "============================================="
@@ -288,6 +294,33 @@ There are new hint files in the hints/ directory. Before deciding what to do:
   else
     echo "Iteration $ITERATION complete."
     record_good_commit
+  fi
+
+  # --- Compaction check ---
+  if [[ $COMPACT_EVERY -gt 0 && $((ITERATION % COMPACT_EVERY)) -eq 0 ]]; then
+    NOW_EPOCH=$(date +%s)
+    if [[ $NOW_EPOCH -lt $DEADLINE_EPOCH ]]; then
+      echo ""
+      echo "🗜️  Compacting progress.txt (every ${COMPACT_EVERY} iterations)..."
+      COMPACT_CONTENT="$(cat "$COMPACT_PROMPT")"
+      COMPACT_EXIT=0
+      if [[ "$TOOL" == "amp" ]]; then
+        (cd "$PROJECT_DIR" && timeout 300 bash -c 'echo "$1" | amp --dangerously-allow-all 2>&1' _ "$COMPACT_CONTENT" | tee /dev/stderr) || COMPACT_EXIT=$?
+      elif [[ "$TOOL" == "claude" ]]; then
+        (cd "$PROJECT_DIR" && timeout 300 claude --dangerously-skip-permissions --print <<< "$COMPACT_CONTENT" 2>&1 | tee /dev/stderr) || COMPACT_EXIT=$?
+      elif [[ "$TOOL" == "kiro" ]]; then
+        (cd "$PROJECT_DIR" && timeout 300 kiro-cli chat --trust-all-tools --no-interactive "$COMPACT_CONTENT" 2>&1 | tee /dev/stderr) || COMPACT_EXIT=$?
+      elif [[ "$TOOL" == "copilot" ]]; then
+        (cd "$PROJECT_DIR" && timeout 300 copilot --autopilot --yolo -p "$COMPACT_CONTENT" 2>&1 | tee /dev/stderr) || COMPACT_EXIT=$?
+      elif [[ "$TOOL" == "opencode" ]]; then
+        (cd "$PROJECT_DIR" && timeout 300 opencode run "$COMPACT_CONTENT" 2>&1 | tee /dev/stderr) || COMPACT_EXIT=$?
+      fi
+      if [[ $COMPACT_EXIT -ne 0 ]]; then
+        echo "⚠️  Compaction failed (exit $COMPACT_EXIT), continuing anyway."
+      else
+        echo "✅ Compaction done."
+      fi
+    fi
   fi
 
   NOW_EPOCH=$(date +%s)
